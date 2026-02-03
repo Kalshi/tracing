@@ -39,6 +39,12 @@ Tokio project, but does _not_ require the `tokio` runtime to be used.
   all the other tracing crates that depend on these versions. This was previously the `master`
   branch.
 
+  ### Upstream sync (fork maintenance)
+
+This repository is a fork. If you are contributing changes that should go upstream,
+consider opening a PR against the upstream project as well, or reference the upstream issue/PR.
+
+
 ## Usage
 
 ### In Applications
