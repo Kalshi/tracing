@@ -6,15 +6,35 @@ on:
       - tracing-[0-9]+.*
       - tracing-[a-z]+-[0-9]+.*
 
+# Least privilege default for anything added to this workflow later. The single
+# job below raises it for itself, so a future notification or verification job
+# starts read-only rather than inheriting release-publishing rights.
+permissions:
+  contents: read
+
 jobs:
   create-release:
     name: Create GitHub release
     # only publish from the origin repository
     if: github.repository_owner == 'tokio-rs'
     runs-on: ubuntu-latest
+    # Creating a GitHub release and its tag is a write to repository contents,
+    # so this is the one scope the job genuinely needs. Everything else stays
+    # denied: nothing here touches issues, pull requests, packages or workflow
+    # runs. This matters more than in a CI workflow because the job runs with
+    # release-publishing rights on a tag push, and `create-gh-release-action`
+    # reads CHANGELOG.md from the tagged tree -- content that arrives through
+    # the same pull requests as everything else.
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: taiki-e/create-gh-release-action@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Pinned by commit digest rather than the mutable `v1` tag. `v1` is moved
+      # by the maintainer onto each new v1.x release, so an unpinned reference
+      # means this job runs whatever code that tag points at on the day a
+      # release is cut -- with `contents: write` and the release token in hand.
+      # Update this digest deliberately, the way a dependency version is bumped.
+      - uses: taiki-e/create-gh-release-action@eba8ea96c86cca8a37f1b56e94b4d13301fba651 # v1.11.0
         with:
           prefix: tracing(-[a-z]+)?
           changelog: "$prefix/CHANGELOG.md"

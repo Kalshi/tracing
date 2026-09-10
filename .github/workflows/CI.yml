@@ -27,6 +27,18 @@ env:
   # Don't emit giant backtraces in the CI logs.
   RUST_BACKTRACE: short
 
+# Least privilege for every job below. Without this block each job receives the
+# repository default token, which on many repositories is write-all -- so a build
+# script, a proc macro, or a compromised crate pulled in by `cargo check` would
+# run with a token able to push commits, publish releases and rewrite branch
+# protection. Nothing in this workflow writes to the repository: every job checks
+# the code out and compiles or tests it. `contents: read` is all that is needed,
+# and because this workflow also runs on `pull_request` -- against branches any
+# contributor can push to -- keeping the token read-only is what stops an
+# untrusted pull request from turning a build step into repository write access.
+permissions:
+  contents: read
+
 jobs:
   ### check jobs ###
 
@@ -35,8 +47,8 @@ jobs:
     name: cargo check
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
     - name: Check
       run: cargo check --all --tests --benches
 
@@ -46,8 +58,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
       with:
         components: rustfmt
     - name: rustfmt
@@ -58,15 +70,29 @@ jobs:
     runs-on: ubuntu-latest
     needs: check
     steps:
-    - uses: actions/checkout@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
       with:
         components: clippy
+    # Was actions-rs/clippy-check@v1, which is unrunnable as written and cannot
+    # be repaired upstream:
+    #
+    #   * its action.yml declares `using: 'node12'`, and GitHub no longer ships a
+    #     Node 12 runtime -- such actions are forcibly executed on a much newer
+    #     Node against code that was never tested on it;
+    #   * the actions-rs organisation was archived by its owner on 13 Oct 2023
+    #     and is read-only, so its last release (v1.0.7) is final;
+    #   * it required `secrets.GITHUB_TOKEN` purely to publish a check run,
+    #     which meant handing a token to a frozen third-party action on every
+    #     pull request, including pull requests from forks.
+    #
+    # Running clippy directly preserves what this job actually gates on. The
+    # `-D warnings` flag is unchanged, so any lint still fails the step and the
+    # job reports red exactly as before; only the inline check-run annotations
+    # are lost. In exchange the step needs no token at all, which is why the
+    # workflow-level `contents: read` above is sufficient for this job too.
     - name: Clippy
-      uses: actions-rs/clippy-check@v1
-      with:
-        token: ${{ secrets.GITHUB_TOKEN }}
-        args: --all --examples --tests --benches -- -D warnings
+      run: cargo clippy --all --examples --tests --benches -- -D warnings
 
   cargo-hack:
     needs: check
@@ -88,10 +114,10 @@ jobs:
         - tracing
         - tracing-subscriber
     steps:
-    - uses: actions/checkout@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
     - name: install cargo-hack
-      uses: taiki-e/install-action@cargo-hack
+      uses: taiki-e/install-action@b6dc1834c131bd3090eb7c41a7be7aadfd9e329d # cargo-hack
     - name: cargo hack check
       working-directory: ${{ matrix.subcrate }}
       # tracing and tracing-subscriber have too many features to be checked by
@@ -146,17 +172,17 @@ jobs:
         - 1.65.0
         - stable
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
     - name: install Rust nightly
-      uses: dtolnay/rust-toolchain@nightly
+      uses: dtolnay/rust-toolchain@be39649afda95dbf70f87cce95f68b8d5797b296 # nightly
     - name: "install Rust ${{ matrix.toolchain }}"
-      uses: dtolnay/rust-toolchain@master
+      uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master
       with:
         toolchain: ${{ matrix.toolchain }}
     - name: install cargo-hack
-      uses: taiki-e/install-action@cargo-hack
+      uses: taiki-e/install-action@b6dc1834c131bd3090eb7c41a7be7aadfd9e329d # cargo-hack
     - name: install cargo-minimal-versions
-      uses: taiki-e/install-action@cargo-minimal-versions
+      uses: taiki-e/install-action@f5bbca374e1f7b89f5bef321aab7e0e83d273bdd # cargo-minimal-versions
     - name: cargo minimal-versions check
       working-directory: ${{ matrix.subcrate }}
       # tracing and tracing-subscriber have too many features to be checked by
@@ -210,13 +236,13 @@ jobs:
       fail-fast: false
     runs-on: ${{ matrix.os }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
     - name: "install Rust ${{ matrix.rust }}"
-      uses: dtolnay/rust-toolchain@master
+      uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0 # master
       with:
         toolchain: ${{ matrix.rust }}
     - name: install cargo-nextest
-      uses: taiki-e/install-action@nextest
+      uses: taiki-e/install-action@b5c73bb82f2ad2b0f63804f6a057b567a4f54a2d # nextest
     - name: Run tests
       run: cargo nextest run --profile ci --workspace
     # TODO(eliza): punt on this for now because the generated JUnit report is
@@ -252,8 +278,8 @@ jobs:
         - tracing-tower
       fail-fast: false
     steps:
-    - uses: actions/checkout@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
       with:
         target: wasm32-unknown-unknown
     - name: build all tests
@@ -268,14 +294,14 @@ jobs:
         subcrate:
         - tracing
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
     - name: Install Rust 1.81
-      uses: dtolnay/rust-toolchain@stable
+      uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
       with:
         toolchain: 1.81
         target: wasm32-unknown-unknown
     - name: install test runner for wasm
-      uses: taiki-e/install-action@wasm-pack
+      uses: taiki-e/install-action@6f40769a1fe9159fed6ea057ca8833f32baa247b # wasm-pack
     - name: run wasm tests
       run: cd ${{ matrix.subcrate }} && wasm-pack test --node
 
@@ -285,8 +311,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
     - name: "Test log support"
       run: cargo test
     - name: "Test static max level"

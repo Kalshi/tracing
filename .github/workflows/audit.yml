@@ -25,11 +25,37 @@ env:
   # Don't emit giant backtraces in the CI logs.
   RUST_BACKTRACE: short
 
+# Least privilege default, so any job added to this workflow later starts with no
+# write access and has to ask for it explicitly. The audit job below raises the
+# two scopes it needs for itself.
+permissions:
+  contents: read
+
 jobs:
   security_audit:
     runs-on: ubuntu-latest
+    # The scopes the audit action documents under "Granular Permissions":
+    # `issues: write` to file an issue per advisory (it only does this on
+    # cron-scheduled runs, which is the sole trigger here) and `checks: write` to
+    # publish the check run. `contents: read` is for the checkout. Nothing else is
+    # granted, so a compromised advisory database or action release cannot push
+    # code or move a tag.
+    permissions:
+      contents: read
+      issues: write
+      checks: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions-rs/audit-check@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Was actions-rs/audit-check@v1. That repository was archived by its owner
+      # on 13 Oct 2023 and is read-only: its last tag is v1.2.0, and 27 pull
+      # requests and 24 issues are frozen with it, so no bug in it -- including a
+      # security bug in the code that parses the advisory feed -- will ever be
+      # fixed. It also still runs on a Node runtime GitHub has deprecated.
+      #
+      # rustsec/audit-check is the same action, maintained by the RustSec project
+      # that publishes the advisory database this workflow consults, and carried
+      # forward to v2. Pinned by digest rather than by tag so the audit job cannot
+      # silently start running different code.
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
